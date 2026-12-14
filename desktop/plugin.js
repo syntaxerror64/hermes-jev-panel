@@ -1,5 +1,5 @@
 /**
- * Jev Panel — settings + local statistics for the hermes-jev plugin.
+ * Jev Panel — настройки и локальная статистика плагина hermes-jev.
  *
  * Sidebar nav row (like the kanban entries) opens /jev-panel in the workspace
  * pane. Data: ctx.rest → /api/plugins/hermes-jev-panel (Python half reads
@@ -27,12 +27,51 @@ import { jsx, jsxs } from 'react/jsx-runtime'
 const ID = 'hermes-jev-panel'
 const API = '/api/plugins/hermes-jev-panel'
 
-// The switches hermes-jev reads from jev/state.json (same names as /jev).
+// The switches hermes-jev reads from jev/state.json (same names as /jev),
+// with a Russian explanation of what each does and what every mode means.
 const SWITCHES = [
-  { name: 'routing', label: 'Routing', values: ['off', 'shadow', 'on'], hint: 'switch models per turn' },
-  { name: 'skills', label: 'Skill suggestions', values: ['off', 'on'], hint: 'suggest a skill per turn' },
-  { name: 'screen', label: 'Web screening', values: ['off', 'shadow', 'on'], hint: 'withhold injected instructions' },
-  { name: 'notice', label: 'Route notice', values: ['off', 'on'], hint: 'show the routed model on replies' },
+  {
+    name: 'routing',
+    label: 'Роутинг моделей',
+    values: ['off', 'shadow', 'on'],
+    hint: 'Jev сам подбирает модель под сложность хода',
+    explain: [
+      ['off', 'выключено — всегда отвечает текущая модель, выбранная в /model'],
+      ['shadow', 'теневой режим — Jev решает и только пишет решение в лог, ничего не переключая. Начинайте с этого: день логов покажет, что бы он делал'],
+      ['on', 'включено — Jev реально переключает модель на ходах (дешёвая для простых, сильная для сложных). Ваш выбор в /model всегда главнее'],
+    ],
+  },
+  {
+    name: 'skills',
+    label: 'Подсказка скиллов',
+    values: ['off', 'on'],
+    hint: 'Jev подсказывает, какой скилл загрузить для хода',
+    explain: [
+      ['off', 'выключено — каталог скиллов не анализируется'],
+      ['on', 'при каждом ходе Jev быстро выбирает 1–2 подходящих скилла из установленных и предлагает их агенту'],
+    ],
+  },
+  {
+    name: 'screen',
+    label: 'Скрининг веба',
+    values: ['off', 'shadow', 'on'],
+    hint: 'ловит инструкции, внедрённые в результаты web_search/web_extract',
+    explain: [
+      ['off', 'выключено — результаты веба попадают к агенту как есть'],
+      ['shadow', 'теневой режим — результаты проверяются и помечаются в логе, но агент видит всё'],
+      ['on', 'включено — часть результата со внедрёнными инструкциями скрывается от агента, на её месте плашка с уведомлением'],
+    ],
+  },
+  {
+    name: 'notice',
+    label: 'Плашка роутинга',
+    values: ['off', 'on'],
+    hint: 'показывать над ответом, какую модель выбрал Jev',
+    explain: [
+      ['off', 'выключено — роутинг происходит незаметно'],
+      ['on', 'над ответом появляется строка вида «[Jev] hard · coding → модель · уверенность 0.92»'],
+    ],
+  },
 ]
 
 const STATE_HUES = { on: '#22c55e', shadow: '#f59e0b', off: '#71717a' } // semantic state colors only
@@ -72,37 +111,50 @@ function StateDot({ value }) {
 
 function SwitchRow({ sw, state, onSet, saving }) {
   const value = state[sw.name] || 'off'
-  const idx = sw.values.indexOf(value)
   return jsxs('div', {
-    className: 'flex items-center justify-between gap-3 py-2',
+    className: 'py-2',
     children: [
-      jsxs('div', {
-        children: [
+      jsxs('div', { className: 'flex items-center justify-between gap-3', children: [
+        jsxs('div', { children: [
           jsx('div', { className: 'text-foreground', children: sw.label }),
           jsx('div', { className: 'text-xs text-(--ui-text-tertiary)', children: sw.hint }),
-        ],
-      }),
-      jsxs('div', { className: 'flex items-center gap-1', children: [
-        jsx(StateDot, { value }),
-        sw.values.map((v) =>
-          jsx(Button, {
-            key: v,
-            variant: v === value ? 'secondary' : 'ghost',
-            size: 'sm',
-            disabled: saving,
-            className: cn('h-7 px-2 font-mono text-xs', v === value && 'font-semibold'),
-            onClick: () => onSet(sw.name, v),
-            children: v,
-          }, v)
-        ),
+        ]}),
+        jsxs('div', { className: 'flex items-center gap-1', children: [
+          jsx(StateDot, { value }),
+          sw.values.map((v) =>
+            jsx(Button, {
+              key: v,
+              variant: v === value ? 'secondary' : 'ghost',
+              size: 'sm',
+              disabled: saving,
+              className: cn('h-7 px-2 font-mono text-xs', v === value && 'font-semibold'),
+              onClick: () => onSet(sw.name, v),
+              children: v,
+            }, v)
+          ),
+        ]}),
       ]}),
+      // What every mode of this switch does — always visible, per the house rule
+      // that every behavior switch lives with its explanation.
+      jsx('ul', {
+        className: 'mt-1.5 flex flex-col gap-0.5 border-l border-(--ui-stroke-secondary) pl-2.5',
+        children: sw.explain.map(([mode, text]) =>
+          jsxs('li', {
+            className: 'text-xs',
+            children: [
+              jsx('span', { className: 'font-mono text-(--ui-text-secondary)', children: `${mode} — ` }),
+              jsx('span', { className: 'text-(--ui-text-tertiary)', children: text }),
+            ],
+          }, mode)
+        ),
+      }),
     ],
   })
 }
 
 function Sparkline({ perDay }) {
   const days = Object.entries(perDay || {})
-  if (days.length === 0) return jsx('div', { className: 'text-xs text-(--ui-text-quaternary)', children: 'no decisions logged yet' })
+  if (days.length === 0) return jsx('div', { className: 'text-xs text-(--ui-text-quaternary)', children: 'решений пока нет — они появятся, когда Jev начнёт обрабатывать ходы' })
   const max = Math.max(...days.map(([, n]) => n), 1)
   return jsx('div', {
     className: 'flex h-12 items-end gap-1',
@@ -146,16 +198,16 @@ function PanelPage() {
     children: [
       jsxs('div', { className: 'flex items-center gap-2', children: [
         jsx('h1', { className: 'text-base font-medium', children: 'Jev Panel' }),
-        jsx('span', { className: 'text-xs text-(--ui-text-tertiary)', children: 'settings & local statistics for the hermes-jev plugin' }),
+        jsx('span', { className: 'text-xs text-(--ui-text-tertiary)', children: 'настройки и локальная статистика плагина hermes-jev' }),
       ]}),
 
       // ---- settings ----
       jsx('section', {
         className: 'rounded-md border border-(--ui-stroke-secondary) p-3',
         children: [
-          jsx('h2', { className: 'mb-1 text-xs font-medium uppercase tracking-wide text-(--ui-text-tertiary)', children: 'Switches' }),
+          jsx('h2', { className: 'mb-1 text-xs font-medium uppercase tracking-wide text-(--ui-text-tertiary)', children: 'Переключатели (те же, что /jev)' }),
           SWITCHES.map((sw) => jsx(SwitchRow, { sw, state, onSet: setSwitch, saving }, sw.name)),
-          err ? jsx('div', { className: 'mt-1 text-xs text-red-500', children: err }) : null,
+          err ? jsx('div', { className: 'mt-1 text-xs text-red-500', children: `Ошибка сохранения: ${err}` }) : null,
         ],
       }),
 
@@ -164,23 +216,23 @@ function PanelPage() {
         className: 'rounded-md border border-(--ui-stroke-secondary) p-3',
         children: [
           jsxs('h2', { className: 'mb-2 text-xs font-medium uppercase tracking-wide text-(--ui-text-tertiary)', children: [
-            'Last 24h · ', jsx('button', {
+            'За 24 часа · ', jsx('button', {
               className: 'underline decoration-dotted hover:text-foreground',
               onClick: () => qc.invalidateQueries({ queryKey: ['jev-panel'] }),
-              children: query.isFetching ? '…' : 'refresh',
+              children: query.isFetching ? '…' : 'обновить',
             }),
           ]}),
           jsx(Sparkline, { perDay: stats && stats.per_day }),
           jsxs('div', { className: 'mt-2 grid grid-cols-2 gap-x-6', children: [
-            jsx(StatRow, { label: 'Decisions', value: stats ? String(stats.total) : '—' }),
-            jsx(StatRow, { label: 'Errors', value: stats ? String(stats.errors) : '—' }),
-            jsx(StatRow, { label: 'Routed turns', value: `${routing.applied}/${routing.decisions}` }),
-            jsx(StatRow, { label: 'Latency p50/p90', value: `${lat.p50}/${lat.p90} ms`, hint: `${lat.count} samples` }),
-            jsx(StatRow, { label: 'Screened results', value: `${screen.flagged}/${screen.total} flagged` }),
-            jsx(StatRow, { label: 'Profiles', value: stats && stats.profiles ? stats.profiles.join(', ') || '—' : '—' }),
+            jsx(StatRow, { label: 'Решений', value: stats ? String(stats.total) : '—' }),
+            jsx(StatRow, { label: 'Ошибок', value: stats ? String(stats.errors) : '—' }),
+            jsx(StatRow, { label: 'Роутингов применено', value: `${routing.applied}/${routing.decisions}` }),
+            jsx(StatRow, { label: 'Задержка p50/p90', value: `${lat.p50}/${lat.p90} мс`, hint: `${lat.count} замеров` }),
+            jsx(StatRow, { label: 'Веб-результатов помечено', value: `${screen.flagged}/${screen.total}` }),
+            jsx(StatRow, { label: 'Профили', value: stats && stats.profiles ? stats.profiles.join(', ') || '—' : '—' }),
           ]}),
           Object.keys(routing.to || {}).length > 0 ? jsxs('div', { className: 'mt-3', children: [
-            jsx('div', { className: 'mb-1 text-xs text-(--ui-text-tertiary)', children: 'Routed to' }),
+            jsx('div', { className: 'mb-1 text-xs text-(--ui-text-tertiary)', children: 'Куда переключался роутинг' }),
             jsx('div', { className: 'flex flex-wrap gap-1', children: Object.entries(routing.to).map(([model, n]) =>
               jsx('span', { className: 'rounded bg-(--ui-stroke-secondary) px-1.5 py-0.5 font-mono text-xs', children: `${model} ×${n}` }, model)
             )}),
@@ -192,12 +244,12 @@ function PanelPage() {
       jsxs('section', {
         className: 'rounded-md border border-(--ui-stroke-secondary) p-3',
         children: [
-          jsx('h2', { className: 'mb-2 text-xs font-medium uppercase tracking-wide text-(--ui-text-tertiary)', children: 'Recent decisions' }),
+          jsx('h2', { className: 'mb-2 text-xs font-medium uppercase tracking-wide text-(--ui-text-tertiary)', children: 'Последние решения' }),
           jsx(RecentDecisions, {}),
         ],
       }),
 
-      jsx('div', { className: 'pb-4 text-xs text-(--ui-text-quaternary)', children: 'Data is local: hermes-jev logs decisions (never prompt text) to ~/.hermes/logs/jev-decisions.jsonl; this panel only reads that file and writes the /jev switches.' }),
+      jsx('div', { className: 'pb-4 text-xs text-(--ui-text-quaternary)', children: 'Все данные локальные: hermes-jev пишет решения (без текста промптов) в ~/.hermes/logs/jev-decisions.jsonl; панель только читает этот файл и меняет переключатели /jev. Ничего не отправляется в сеть.' }),
     ],
   })
 }
@@ -212,7 +264,7 @@ function RecentDecisions() {
   })
   const rows = (query.data && query.data.decisions) || []
   if (!query.isLoading && rows.length === 0) {
-    return jsx('div', { className: 'text-xs text-(--ui-text-quaternary)', children: 'nothing yet — decisions appear as Jev handles turns' })
+    return jsx('div', { className: 'text-xs text-(--ui-text-quaternary)', children: 'пока пусто — решения появятся, когда Jev обработает ходы' })
   }
   return jsx('div', {
     className: 'flex flex-col gap-1 font-mono text-xs',
@@ -228,10 +280,10 @@ function RecentDecisions() {
 }
 
 function summary(e) {
-  if (e.kind === 'route') return `${e.from || '—'} → ${e.model || '—'} · conf ${e.confidence ?? '—'}${e.routed ? '' : ' · not applied'}`
-  if (e.kind === 'route_effective') return `${e.requested_model || '—'} ⇒ ${e.effective_request_model || '—'}${e.applied ? '' : ' (unchanged)'}`
-  if (e.kind === 'skill') return (e.picked && e.picked.length ? e.picked.join(', ') : 'no skill') + (e.latency_ms ? ` · ${e.latency_ms} ms` : '')
-  if (e.kind === 'screen') return `${e.tool || ''} ${e.status || ''}${e.flagged ? ' · flagged' : ''}`
+  if (e.kind === 'route') return `${e.from || '—'} → ${e.model || '—'} · увер. ${e.confidence ?? '—'}${e.routed ? '' : ' · не применён'}`
+  if (e.kind === 'route_effective') return `${e.requested_model || '—'} ⇒ ${e.effective_request_model || '—'}${e.applied ? '' : ' (без изменений)'}`
+  if (e.kind === 'skill') return (e.picked && e.picked.length ? e.picked.join(', ') : 'без скилла') + (e.latency_ms ? ` · ${e.latency_ms} мс` : '')
+  if (e.kind === 'screen') return `${e.tool || ''} ${e.status || ''}${e.flagged ? ' · помечено' : ''}`
   if (e.kind === 'merged') return (e.picked || []).join(', ') || e.status
   return e.reason || e.status || ''
 }
@@ -258,8 +310,8 @@ export default {
         area: PALETTE_AREA,
         data: {
           id: 'hermes-jev-panel.open',
-          label: 'Jev Panel: open settings & statistics',
-          keywords: ['jev', 'routing', 'panel', 'settings', 'статистика', 'настройки'],
+          label: 'Jev Panel: настройки и статистика',
+          keywords: ['jev', 'routing', 'panel', 'settings', 'статистика', 'настройки', 'панель'],
           run: () => host.navigate('/jev-panel'),
         },
       },
