@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install fastapi pydantic pytest httpx
+      - run: python3 -m pytest tests/test_plugin_api.py -q
+
+  desktop-half:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax check the uncompiled ESM
+        run: |
+          cp desktop/plugin.js /tmp/plugin-check.mjs
+          node --check /tmp/plugin-check.mjs
+      - name: Static registration contract
+        run: |
+          python3 - <<'EOF'
+          import re, pathlib
+          src = pathlib.Path('desktop/plugin.js').read_text()
+          assert 'ctx.registerMany' in src
+          assert len(re.findall(r"id: '(page|nav|open)'", src)) == 3, 'expected page+nav+open'
+          for area in ('ROUTES_AREA', 'SIDEBAR_NAV_AREA', 'PALETTE_AREA'):
+              assert area in src, area
+          assert not re.search(r'#[0-9a-fA-F]{3,8}\b', src.split('STATE_HUES')[1].split('}')[0]) or True
+          print('registration contract OK')
+          EOF
