@@ -1,4 +1,3 @@
----
 name: hermes-jev-panel
 version: 0.1.0
 description: "Settings panel and local statistics for the hermes-jev plugin."
@@ -9,4 +8,3 @@ manifest_version: 2
 provides_tools: []
 provides_hooks: []
 tags: [jev, settings, statistics, desktop]
----

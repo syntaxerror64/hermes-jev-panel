@@ -20,14 +20,19 @@ SRC = Path(__file__).resolve().parent
 ID = "hermes-jev-panel"
 
 
+def plugin_root() -> Path:
+    """The root hermes home: agent plugins and desktop halves live app-level, shared by profiles."""
+    if HERMES.parent.name == "profiles":
+        return HERMES.parent.parent
+    return HERMES
+
+
 def desktop_root() -> Path:
-    # The app loads the root hermes home's desktop-plugins (app-level, profile-independent).
-    root = HERMES.parent if HERMES.parent.name == "profiles" else HERMES
-    return root / "desktop-plugins" / ID
+    return plugin_root() / "desktop-plugins" / ID
 
 
 def agent_dir() -> Path:
-    return HERMES / "plugins" / ID
+    return plugin_root() / "plugins" / ID
 
 
 def marker(path: Path, plugin_js: Path) -> dict:
@@ -36,12 +41,14 @@ def marker(path: Path, plugin_js: Path) -> dict:
 
 def copy_halves() -> None:
     plugin_js = SRC / "desktop" / "plugin.js"
-    # agent half
+    # agent half (validator + host want a desktop/plugin.js copy beside plugin.yaml too)
     dst_agent = agent_dir()
     (dst_agent / "dashboard").mkdir(parents=True, exist_ok=True)
+    (dst_agent / "desktop").mkdir(parents=True, exist_ok=True)
     shutil.copy2(SRC / "plugin.yaml", dst_agent / "plugin.yaml")
     shutil.copy2(SRC / "dashboard" / "manifest.json", dst_agent / "dashboard" / "manifest.json")
     shutil.copy2(SRC / "dashboard" / "plugin_api.py", dst_agent / "dashboard" / "plugin_api.py")
+    shutil.copy2(SRC / "desktop" / "plugin.js", dst_agent / "desktop" / "plugin.js")
     # desktop half (the copy the renderer actually loads)
     dst_desktop = desktop_root()
     dst_desktop.mkdir(parents=True, exist_ok=True)
